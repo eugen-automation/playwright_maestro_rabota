@@ -1,7 +1,8 @@
+# Owner: automation
 appId: ${APP_ID}
 name: 'AND-MOB-PUBLIC-SEARCH-01 - Keyword picker returns to public home'
 tags:
-  - smoke
+  - regression
   - search
   - read-only
   - android-only

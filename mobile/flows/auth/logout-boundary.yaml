@@ -1,0 +1,20 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-AUTH-03 - Logout removes access to private pages after restart
+tags: [regression, auth, authenticated, android-only]
+onFlowComplete:
+  - runFlow: ../../subflows/logout.yaml
+---
+- runFlow: ../../subflows/launch-app.yaml
+- runFlow: ../../subflows/login.yaml
+- runFlow: ../../subflows/logout.yaml
+- tapOn: Aplicări
+- assertVisible: Aplicările mele
+- assertVisible: Intră în cont
+- tapOn: CV-uri
+- assertVisible: Intră în cont
+- stopApp
+- runFlow: ../../subflows/launch-app.yaml
+- tapOn: CV-uri
+- assertVisible: Intră în cont
+- assertNotVisible: Nu ai încă un CV

@@ -1,0 +1,28 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-AUTH-05 - Open application form and cancel without submitting
+tags: [regression, auth, authenticated, android-only]
+onFlowComplete:
+  - runFlow: ../../subflows/logout.yaml
+---
+- runFlow: ../../subflows/launch-app.yaml
+- runFlow: ../../subflows/login.yaml
+- runFlow: ../../subflows/search-qa-jobs.yaml
+- runFlow: ../../subflows/open-vacancy.yaml
+- tapOn:
+    text: Trimite CV
+    enabled: true
+- assertVisible: Atașează CV
+- assertVisible: Fișierul CV nu trebuie să depășească 10 mb
+- assertVisible: Adaugă scrisoarea de însoțire
+- assertVisible: Sunt de acord cu prelucrarea datelor cu caracter personal
+# Keep the close-button behavior under test; Android Back is a different action.
+- assertTrue:
+    condition: ${false}
+    label: 'Blocked - expose an accessibility label or Semantics identifier for the application form close button'
+- assertVisible: Post vacant
+- assertVisible:
+    text: ${output.publicVacancyDetailTitle}
+- tapOn: Aplicări
+- assertVisible: Aplicările mele
+- assertVisible: Încă nu aveți răspunsuri

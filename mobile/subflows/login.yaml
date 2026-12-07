@@ -1,0 +1,31 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+# Establish a signed-out starting point, including when a previous run failed.
+- runFlow: logout.yaml
+- tapOn:
+    text: Intră în cont
+    index: 1
+- assertVisible: Continuă ca oaspete
+# Replace this blocker with a selector verified in a build exposing the field.
+- assertTrue:
+    condition: ${false}
+    label: 'Blocked - expose an accessibility label or Semantics identifier for the username field'
+- eraseText
+- inputText: ${MAESTRO_USERNAME}
+- hideKeyboard
+- assertTrue:
+    condition: ${false}
+    label: 'Blocked - expose an accessibility label or Semantics identifier for the password field'
+- eraseText
+- inputText: ${MAESTRO_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: Intră în cont
+    index: 1
+    enabled: true
+- extendedWaitUntil:
+    visible: Caută job
+    timeout: 30000
+- assertNotVisible: Continuă ca oaspete
+- runFlow: assert-account.yaml

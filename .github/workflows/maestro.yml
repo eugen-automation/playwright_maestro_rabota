@@ -1,0 +1,101 @@
+name: Run Maestro Tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maestro-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Validate Maestro flows
+        run: npm run check:mobile
+
+  maestro-tests:
+    needs: validate
+    # Preserve the existing explicit opt-in for live public Android tests.
+    if: vars.ALLOW_ANDROID_READ_ONLY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WEB_BASE_URL: ${{ vars.WEB_BASE_URL }}
+      TEST_LOCALE: ro-MD
+      ANDROID_APP_ID: ${{ vars.ANDROID_APP_ID }}
+      ANDROID_APP_VERSION: ${{ vars.ANDROID_APP_VERSION }}
+      ANDROID_DEVICE_ID: emulator-5554
+      ALLOW_ANDROID_READ_ONLY: 'true'
+      MAESTRO_VERSION: '2.12.1'
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download app APK
+        env:
+          ANDROID_APK_URL: ${{ vars.ANDROID_APK_URL }}
+        run: |
+          : "${WEB_BASE_URL:?Set the WEB_BASE_URL repository variable}"
+          : "${ANDROID_APP_ID:?Set the ANDROID_APP_ID repository variable}"
+          : "${ANDROID_APP_VERSION:?Set the ANDROID_APP_VERSION repository variable}"
+          : "${ANDROID_APK_URL:?Set ANDROID_APK_URL to the reviewed APK download URL}"
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
+            "$ANDROID_APK_URL" --output "$RUNNER_TEMP/app.apk"
+      - name: Install Maestro
+        run: |
+          curl --fail --location https://get.maestro.mobile.dev --output "$RUNNER_TEMP/install-maestro.sh"
+          bash "$RUNNER_TEMP/install-maestro.sh"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Android emulator and public smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-port: 5554
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ro-MD
+          disable-animations: true
+          script: |
+            adb -s "$ANDROID_DEVICE_ID" install "$RUNNER_TEMP/app.apk"
+            adb -s "$ANDROID_DEVICE_ID" shell input keyevent KEYCODE_WAKEUP
+            adb -s "$ANDROID_DEVICE_ID" shell wm dismiss-keyguard
+            npm run test:mobile:android -- --suite smoke
+      - name: Upload Maestro reports and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-android-results
+          path: reports/mobile/android/
+          if-no-files-found: warn
+          retention-days: 7

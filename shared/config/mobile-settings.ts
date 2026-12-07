@@ -1,30 +1,39 @@
 // Add app flows only after inspecting their native actions on the installed build.
-const reviewedReadOnlyFlows: readonly string[] = [
+const reviewedFlows: readonly string[] = [
   'mobile/flows/navigation/launch.yaml',
   'mobile/flows/search/keyword-picker.yaml',
   'mobile/flows/search/keyword-results.yaml',
   'mobile/flows/navigation/background-resume.yaml',
   'mobile/flows/jobs/vacancy-navigation.yaml',
   'mobile/flows/search/city-selection.yaml',
+  'mobile/flows/auth/candidate-journey.yaml',
+  'mobile/flows/auth/session-lifecycle.yaml',
+  'mobile/flows/auth/logout-boundary.yaml',
+  'mobile/flows/navigation/guest-tabs.yaml',
+  'mobile/flows/navigation/menu-destinations.yaml',
+  'mobile/flows/auth/saved-job-lifecycle.yaml',
+  'mobile/flows/auth/application-entry.yaml',
 ];
 
 export const MOBILE_SETTINGS = {
-  maestroVersion: '2.11.0',
+  maestroVersion: '2.12.1',
   javaToolOptions:
     '-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8',
   workspace: 'mobile',
   config: 'mobile/config.yaml',
   reportRoot: 'reports/mobile/android',
-  reviewedReadOnlyFlows,
+  reviewedFlows,
   reviewedScripts: ['mobile/scripts/capture-public-vacancy.js'],
   excludedTags: ['logged-out', 'state-reset', 'destructive', 'flaky'],
-  timeouts: { tooling: 30_000, run: 180_000 },
-  // Deliberately narrow for the first public read-only native increment.
+  timeouts: { tooling: 60_000, run: 900_000 },
+  // Commands used by the inspected public and dedicated-account native flows.
   commands: [
     'launchApp',
     'stopApp',
     'assertVisible',
     'assertNotVisible',
+    'assertTrue',
+    'evalScript',
     'tapOn',
     'inputText',
     'eraseText',

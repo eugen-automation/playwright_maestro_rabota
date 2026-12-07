@@ -1,0 +1,39 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-AUTH-01 - Candidate signs in navigates searches and signs out
+tags: [smoke, auth, authenticated, android-only]
+onFlowComplete:
+  - runFlow: ../../subflows/logout.yaml
+---
+- runFlow: ../../subflows/launch-app.yaml
+- runFlow: ../../subflows/login.yaml
+- tapOn: Aplicări
+- assertVisible: Aplicările mele
+- assertVisible: Încă nu aveți răspunsuri
+- assertNotVisible: Intră în cont
+- tapOn: Caută locuri de muncă
+- assertVisible: Caută job
+- tapOn: Salvate
+- assertVisible: 'Salvate\nFila 1 din 2'
+- assertVisible: Nu există posturi vacante favorite
+- tapOn: 'Ascunse\nFila 2 din 2'
+- assertNotVisible: Intră în cont
+- tapOn:
+    text: Abonare
+    rightOf: Salvate
+- assertVisible: Fără abonări active
+- tapOn: Caută locuri de muncă
+- assertVisible: Caută job
+- tapOn: CV-uri
+- assertVisible: CV-urile mele
+- assertVisible: Nu ai încă un CV
+- assertVisible: Încarcă CV
+- assertNotVisible: Intră în cont
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- runFlow: ../../subflows/search-qa-jobs.yaml
+- runFlow: ../../subflows/open-vacancy.yaml
+- back
+- assertVisible: '(?-i)^QA$'
+- assertVisible: După dată

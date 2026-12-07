@@ -1,0 +1,40 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-NAV-02 - Menu opens companies professions cities and contacts
+tags: [regression, navigation, read-only, android-only]
+---
+- runFlow: ../../subflows/launch-app.yaml
+- runFlow: ../../subflows/open-menu.yaml
+- tapOn: Caută după companii
+- assertVisible: Caută după companii
+- extendedWaitUntil:
+    visible: '0-9'
+    timeout: 20000
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- assertVisible: Caută job
+- runFlow: ../../subflows/open-menu.yaml
+- tapOn: Caută după profesii
+- assertVisible: '(?s)^Caută după profesii\nTotal profesii .*'
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- assertVisible: Caută job
+- runFlow: ../../subflows/open-menu.yaml
+- tapOn: Caută după orașe
+- assertVisible: Caută după orașe
+- assertVisible: La distanță
+- assertVisible: Chișinău
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- assertVisible: Caută job
+- runFlow: ../../subflows/open-menu.yaml
+- tapOn: Contacte
+- assertVisible: Date de contact
+- assertVisible: E-mail
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- assertVisible: Caută job

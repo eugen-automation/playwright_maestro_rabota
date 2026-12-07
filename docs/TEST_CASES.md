@@ -68,7 +68,19 @@ their behavior and synthetic payloads are verified.
 | `WEB-014` Localization                  | Targeted Romanian/Russian state and return to Romanian                          | D, U                              |
 | `WEB-015–016` Employer and sessions     | Approved presentation/integration cases after discovery                         | D, U/A, W, N as applicable        |
 
+## Ticket-level test designs
+
+| Ticket | Feature                              | Detailed design                                                                    | Design / execution status                                                                                                                                |
+| ------ | ------------------------------------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KAN-4  | Reset a forgotten password via email | [KAN-4 password-reset test plan](specifications/KAN-4-password-reset-test-plan.md) | Ready for review; 12 deterministic cases and 1 charter proposed; not implemented or run; U/A/W/N and security-observability prerequisites remain blocked |
+
 ## Planned mobile and cross-surface coverage
+
+Android extension implemented on 2026-11-25: `AND-AUTH-01` through `AND-AUTH-05`
+and `AND-NAV-01/02`. Detailed native steps, explicit empty-account preconditions,
+and boundaries are in [the Android plan](../mobile/TEST_PLAN.md). Execution results
+are maintained in [the Android report](../mobile/EXECUTION.md); registration, CV
+upload and application submission are not implied by form/navigation coverage.
 
 | Plan group    | Intended native/integration risk                                        | Gates                               |
 | ------------- | ----------------------------------------------------------------------- | ----------------------------------- |

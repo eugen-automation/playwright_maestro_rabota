@@ -1,0 +1,28 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-NAV-01 - Signed-out visitor can navigate all primary tabs
+tags: [regression, navigation, authenticated, android-only]
+onFlowComplete:
+  - runFlow: ../../subflows/logout.yaml
+---
+- runFlow: ../../subflows/launch-app.yaml
+# Account profile is deliberate: this test signs out before checking guest gates.
+- runFlow: ../../subflows/logout.yaml
+- tapOn: Aplicări
+- assertVisible: Aplicările mele
+- assertVisible: Intră în cont
+- tapOn: Salvate
+- assertVisible: 'Salvate\nFila 1 din 2'
+- tapOn: 'Ascunse\nFila 2 din 2'
+- assertVisible: 'Ascunse\nFila 2 din 2'
+- tapOn:
+    text: Abonare
+    rightOf: Salvate
+- assertVisible: Fără abonări active
+- tapOn: CV-uri
+- assertVisible: CV-urile mele
+- assertVisible: Intră în cont
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- assertVisible: Caută job

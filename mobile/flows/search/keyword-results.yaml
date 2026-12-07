@@ -1,11 +1,12 @@
+# Owner: automation
 appId: ${APP_ID}
 name: 'AND-MOB-PUBLIC-SEARCH-02 - Selected profession opens current results'
 tags: [smoke, search, read-only, android-only]
 ---
 - runFlow: ../../subflows/launch-app.yaml
-- runFlow: ../../subflows/search-programmer-jobs.yaml
+- runFlow: ../../subflows/search-qa-jobs.yaml
 - assertNotVisible: 'Selectează postul'
-- assertVisible: '(?-i)^Programator$'
+- assertVisible: '(?-i)^QA$'
 # Verified multiline card shape; no fixed vacancy, order or count is assumed.
 - assertVisible:
     text: '(?s).+\n.+\n.+\nActualizat:.*'

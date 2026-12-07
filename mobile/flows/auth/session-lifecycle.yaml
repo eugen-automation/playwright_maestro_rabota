@@ -1,0 +1,24 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-AUTH-02 - Account session survives background and process restart
+tags: [regression, auth, authenticated, android-only]
+onFlowComplete:
+  - runFlow: ../../subflows/logout.yaml
+---
+- runFlow: ../../subflows/launch-app.yaml
+- runFlow: ../../subflows/login.yaml
+- tapOn: CV-uri
+- assertVisible: Nu ai încă un CV
+- pressKey: Home
+- launchApp:
+    stopApp: false
+    clearState: false
+    permissions: {}
+- assertVisible: CV-urile mele
+- assertVisible: Nu ai încă un CV
+- assertNotVisible: Intră în cont
+- stopApp
+- runFlow: ../../subflows/launch-app.yaml
+- runFlow: ../../subflows/assert-account.yaml
+- tapOn: CV-uri
+- assertVisible: Nu ai încă un CV

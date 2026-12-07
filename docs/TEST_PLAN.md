@@ -26,6 +26,10 @@ Use the lowest suitable layer:
 Product unit/component testing is outside this repository because application
 source is unavailable. Tooling tests validate automation infrastructure only.
 
+The Android-specific case design and implemented Maestro journeys are maintained
+in [mobile/TEST_PLAN.md](../mobile/TEST_PLAN.md), with observed results in
+[mobile/EXECUTION.md](../mobile/EXECUTION.md).
+
 ## Priorities and coverage
 
 | Priority | Coverage groups                                                                                              |

@@ -15,77 +15,32 @@ import {
   MobileOptionsSchema,
   runMobile,
   assertAndroidUnlocked,
-  withWiredStayAwake,
+  redactMobileOutput,
 } from './mobile-runner.js';
+
+test('Android authentication diagnostics redact raw and JSON-escaped credentials', () => {
+  const credentials = {
+    username: 'test@example.invalid',
+    password: 'quote"and\\slash',
+  };
+  const message = `${credentials.username} ${credentials.password} ${JSON.stringify(credentials.password)}`;
+  const redacted = redactMobileOutput(message, credentials);
+  assert.ok(!redacted.includes(credentials.username));
+  assert.ok(!redacted.includes(credentials.password));
+  assert.ok(
+    !redacted.includes(JSON.stringify(credentials.password).slice(1, -1)),
+  );
+  assert.equal((redacted.match(/REDACTED/gu) ?? []).length, 3);
+  assert.equal(
+    redactMobileOutput('prefix-alice-suffix alice', {
+      username: 'alice',
+      password: 'prefix-alice-suffix',
+    }),
+    '[REDACTED] [REDACTED]',
+  );
+});
 import { readEnvironment, requireRuntime } from '../config/load-env.js';
 import { MOBILE_RUNNER_CASES as cases } from '../data/fixtures/mobile-runner-cases.js';
-
-test('Wired display lease restores prior flags after success, action failure and partial setup failure', () => {
-  const seen: string[] = [];
-  assert.equal(
-    withWiredStayAwake(
-      '1',
-      (value) => seen.push(value),
-      () => true,
-    ),
-    true,
-  );
-  assert.deepEqual(seen, ['3', '1']);
-  seen.length = 0;
-  assert.throws(
-    () =>
-      withWiredStayAwake(
-        '0',
-        (value) => seen.push(value),
-        () => {
-          throw new Error('Synthetic action failure');
-        },
-      ),
-    /Synthetic action failure/,
-  );
-  assert.deepEqual(seen, ['3', '0']);
-  seen.length = 0;
-  assert.throws(
-    () =>
-      withWiredStayAwake(
-        '0',
-        (value) => {
-          seen.push(value);
-          if (value === '3') throw new Error('Synthetic setup failure');
-        },
-        () => true,
-      ),
-    /Synthetic setup failure/,
-  );
-  assert.deepEqual(seen, ['3', '0']);
-  assert.throws(() =>
-    withWiredStayAwake(
-      '',
-      () => {
-        throw new Error('Must not touch the device.');
-      },
-      () => true,
-    ),
-  );
-  assert.throws(
-    () =>
-      withWiredStayAwake(
-        '0',
-        (value) => {
-          if (value === '0') throw new Error('Synthetic restoration failure');
-        },
-        () => true,
-      ),
-    /Synthetic restoration failure/,
-  );
-  seen.length = 0;
-  withWiredStayAwake(
-    '4',
-    (value) => seen.push(value),
-    () => true,
-  );
-  assert.deepEqual(seen, ['7', '4']);
-});
 
 test('Maestro vacancy capture escapes title metacharacters and preserves employer identity across update timestamps', () => {
   const script = readFileSync(
@@ -111,6 +66,15 @@ test('Maestro vacancy capture escapes title metacharacters and preserves employe
   assert.doesNotMatch(`${cases.vacancy.title} extra`, titlePattern);
   assert.match(cases.vacancy.changedTimestamp, cardPattern);
   assert.doesNotMatch(cases.vacancy.otherEmployer, cardPattern);
+  const ownedOrEmpty = new RegExp(
+    String(output.publicVacancyOrEmpty)
+      .replace('(?s)', '')
+      .replace('(?-i)', ''),
+    'su',
+  );
+  assert.match(cases.vacancy.card, ownedOrEmpty);
+  assert.match('Nu există posturi vacante favorite', ownedOrEmpty);
+  assert.doesNotMatch(cases.vacancy.otherEmployer, ownedOrEmpty);
   assert.match(
     cases.vacancy.card,
     new RegExp(detail.replace('(?s)', '').replace('(?-i)', ''), 'su'),
@@ -222,6 +186,83 @@ test('workspace validation accepts the synthetic state-preserving helper chain',
   );
 });
 
+test('coordinate locators are rejected in helpers, nested selectors and completion hooks', () => {
+  withWorkspace((root) => {
+    for (const selector of [
+      "point: '50%,50%'",
+      "point: '100,200'",
+      "text: Submit\n    point: '50%,50%'",
+      "below:\n      point: '50%,50%'",
+    ]) {
+      writeFileSync(
+        resolve(root, cases.paths.launch),
+        `${cases.launch}\n- tapOn:\n    ${selector}\n`,
+      );
+      assert.throws(() => validateMobileWorkspace(root), /Coordinate locators/);
+    }
+    writeFileSync(resolve(root, cases.paths.launch), cases.launch);
+    writeFileSync(
+      resolve(root, cases.paths.flow),
+      cases.top.replace(
+        '---',
+        "onFlowComplete:\n  - tapOn:\n      point: '50%,50%'\n---",
+      ),
+    );
+    assert.throws(() => validateMobileWorkspace(root), /Coordinate locators/);
+  });
+});
+
+test('assertions keep their default waits while extended waits remain supported', () => {
+  withWorkspace((root) => {
+    for (const command of ['assertVisible', 'assertNotVisible']) {
+      writeFileSync(
+        resolve(root, cases.paths.launch),
+        `${cases.launch}\n- ${command}:\n    text: Ready\n    timeout: 15000\n`,
+      );
+      assert.throws(() => validateMobileWorkspace(root), /Assertion timeouts/);
+    }
+    writeFileSync(
+      resolve(root, cases.paths.launch),
+      `${cases.launch}\n- extendedWaitUntil:\n    visible: Ready\n    timeout: 15000\n- assertVisible: Ready\n- tapOn:\n    text: Continue\n    below: Ready\n    enabled: true\n`,
+    );
+    assert.equal(validateMobileWorkspace(root).length, 1);
+  });
+});
+
+test('authenticated Android flows require completion cleanup and explicit account selection', () => {
+  withWorkspace((root) => {
+    const authenticated = cases.top.replace('read-only', 'authenticated');
+    writeFileSync(resolve(root, cases.paths.flow), authenticated);
+    assert.throws(() => validateMobileWorkspace(root), /always run logout/);
+    writeFileSync(resolve(root, 'mobile/subflows/logout.yaml'), cases.launch);
+    writeFileSync(
+      resolve(root, cases.paths.flow),
+      authenticated.replace(
+        '---',
+        'onFlowComplete:\n  - runFlow: ../../subflows/logout.yaml\n---',
+      ),
+    );
+    assert.equal(validateMobileWorkspace(root)[0]?.authenticated, true);
+    assert.throws(
+      () =>
+        runMobile(root, readEnvironment(cases.android), {
+          platform: 'android',
+          flow: cases.paths.flow,
+        }),
+      /No reviewed/,
+    );
+    assert.throws(
+      () =>
+        runMobile(root, readEnvironment(cases.android), {
+          platform: 'android',
+          account: true,
+          flow: cases.paths.flow,
+        }),
+      /dedicated TEST_ACCOUNT/,
+    );
+  });
+});
+
 test('resets, alternate app targets and scripts are rejected even inside nested helpers', () => {
   withWorkspace((root) => {
     for (const body of cases.unsafeLaunch) {
@@ -236,7 +277,13 @@ test('resets, alternate app targets and scripts are rejected even inside nested 
 
 test('workspace requires suite/feature/platform metadata and rejects protected configuration overrides', () => {
   withWorkspace((root) => {
-    for (const body of cases.invalidTop) {
+    for (const body of [
+      ...cases.invalidTop,
+      cases.top.replace(
+        '---',
+        'env: { MAESTRO_USERNAME: synthetic-account }\n---',
+      ),
+    ]) {
       writeFileSync(resolve(root, cases.paths.flow), body);
       assert.throws(() => validateMobileWorkspace(root));
     }
@@ -268,7 +315,7 @@ test('unreviewed flows fail before any Maestro or device process can run', () =>
         runMobile(root, readEnvironment(cases.android), {
           platform: 'android',
         }),
-      /inspected read-only allowlist/,
+      /inspected mobile allowlist/,
     ),
   );
 });

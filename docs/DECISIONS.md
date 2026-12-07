@@ -5,6 +5,14 @@ needed to make safe test choices. It is not a product requirements document.
 
 ## Execution authority
 
+Android extension, 2026-11-25: the user explicitly requested complete authenticated
+Maestro journeys using the existing dedicated credentials. Native login/logout,
+account identity/session checks, primary/menu navigation, application-form entry
+without submission, and save/read/remove of one owned favorite are now in scope
+with the runner's `--account` selection and completion cleanup. This supersedes
+the earlier public-only Android scope below. It does not enable web/API auth or
+authorize sending real applications, messages, CV updates, or account deletion.
+
 - The only verified application target is public production access, restricted to
   specifically approved read-only operations.
 - Public API execution requires `ALLOW_PUBLIC_READ_ONLY_API=true`; browser markup
@@ -13,7 +21,11 @@ needed to make safe test choices. It is not a product requirements document.
 - Authentication, registration, profile/CV changes, applications, favorites,
   messaging, notifications, employer workflows, state reset, and destructive tests
   require approved non-production access, disposable ownership, and cleanup.
-- iOS and CI are deferred. Isolated UI is blocked until a maintained frontend test
+- The Maestro workflow is prepared locally for PRs to `main` and manual runs.
+  Publishing and hosted execution are pending; public Android smoke runs require
+  the repository read-only opt-in and a reviewed APK URL.
+  Other CI templates and iOS remain deferred.
+  Isolated UI is blocked until a maintained frontend test
   build can run entirely from verified fixtures, including server-rendered data.
 
 ## API observations

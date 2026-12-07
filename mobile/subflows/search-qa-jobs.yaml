@@ -1,0 +1,16 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+- tapOn: 'Cuvânt-cheie: jobul căutat'
+- assertVisible: 'Selectează postul'
+- inputText: qa
+- hideKeyboard
+# The editable query and the first suggestion both expose exactly QA.
+# After hiding the keyboard, index 1 identifies the suggestion below the input.
+- tapOn:
+    text: '(?-i)^qa$'
+    index: 1
+# Technical readiness marker for the observed public results screen.
+- extendedWaitUntil:
+    visible: 'După dată'
+    timeout: 20000

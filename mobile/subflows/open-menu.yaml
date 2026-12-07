@@ -1,0 +1,10 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+# The inspected build exposes no label/ID for this action. Fail explicitly until
+# a hierarchy-verified selector is available; never fall back to coordinates.
+- assertTrue:
+    condition: ${false}
+    label: 'Blocked - expose an accessibility label or Semantics identifier for the menu button'
+- assertVisible: Principală
+- assertVisible: Setări

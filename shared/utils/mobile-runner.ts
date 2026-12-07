@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Environment } from '../config/env.schema.js';
 import {
@@ -14,52 +14,13 @@ import { validateMobileWorkspace } from './mobile-workspace.js';
 export const MobileOptionsSchema = z.strictObject({
   platform: z.literal('android'),
   suite: z.enum(['smoke', 'regression']).default('smoke'),
+  account: z.boolean().default(false),
   flow: z
     .string()
     .regex(/^mobile\/flows\/[a-z0-9-]+\/[a-z0-9-]+\.yaml$/u)
     .optional(),
 });
 type Options = z.infer<typeof MobileOptionsSchema>;
-
-/** Restore the captured wired display setting after success, failure or partial setup. */
-export function withWiredStayAwake<T>(
-  previous: string,
-  change: (value: string) => void,
-  action: () => T,
-): T {
-  const flags = z.coerce
-    .number()
-    .int()
-    .min(0)
-    .max(15)
-    .parse(
-      z
-        .string()
-        .regex(/^(?:0|[1-9]\d*)$/u)
-        .parse(previous),
-    );
-  const errors: unknown[] = [];
-  let outcome: { value: T } | undefined;
-  try {
-    change(String(flags | 3));
-    outcome = { value: action() };
-  } catch (error) {
-    errors.push(error);
-  }
-  try {
-    change(previous);
-  } catch (error) {
-    errors.push(error);
-  }
-  if (errors.length === 1) throw errors[0];
-  if (errors.length > 1)
-    throw new AggregateError(
-      errors,
-      'Mobile execution and display-setting restoration failed.',
-    );
-  if (!outcome) throw new Error('Mobile execution produced no outcome.');
-  return outcome.value;
-}
 
 export function assertAndroidUnlocked(policy: string): void {
   const showing = /^\s*showing=(true|false)\s*$/mu.exec(policy)?.[1];
@@ -76,9 +37,10 @@ function tool(
   args: string[],
   output: 'pipe' | 'inherit' = 'pipe',
   timeout: number = MOBILE_SETTINGS.timeouts.tooling,
+  credentials?: Readonly<{ username: string; password: string }>,
 ): string {
   // .bat entry points require cmd on Windows. Arguments are generated or
-  // validated, never arbitrary CLI passthrough; no account secrets are forwarded.
+  // validated, never arbitrary CLI passthrough. Credentials use child env only.
   if (args.some((value) => !/^[A-Za-z0-9_./:=,{}$-]+$/u.test(value)))
     throw new Error(
       'Unsupported character in generated mobile tooling argument.',
@@ -89,18 +51,67 @@ function tool(
     windowsBatch ? ['/d', '/q', '/c', 'maestro', ...args] : args,
     {
       cwd: root,
-      env: mobileProcessEnvironment(),
+      env: {
+        ...mobileProcessEnvironment(),
+        ...(credentials
+          ? {
+              MAESTRO_USERNAME: credentials.username,
+              MAESTRO_PASSWORD: credentials.password,
+            }
+          : {}),
+      },
       encoding: 'utf8',
-      stdio: output === 'inherit' ? 'inherit' : 'pipe',
+      stdio: output === 'inherit' && !credentials ? 'inherit' : 'pipe',
       timeout,
       windowsHide: true,
     },
   );
+  if (credentials && output === 'inherit')
+    console.log(
+      redactMobileOutput(
+        (result.stdout ?? '') + (result.stderr ?? ''),
+        credentials,
+      ),
+    );
   if (result.error || result.status !== 0)
     throw new Error(
       `${name} failed or timed out (exit ${result.status ?? 'unavailable'}). Check tool installation and selected device; no failure was ignored.`,
     );
   return result.stdout?.trim() ?? '';
+}
+
+export function redactMobileOutput(
+  value: string,
+  credentials: Readonly<{ username: string; password: string }>,
+): string {
+  const secrets = [
+    ...new Set(
+      [credentials.username, credentials.password]
+        .filter(Boolean)
+        .flatMap((secret) => [
+          secret,
+          JSON.stringify(secret).slice(1, -1),
+          encodeURIComponent(secret),
+        ]),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  for (const secret of secrets) value = value.split(secret).join('[REDACTED]');
+  return value;
+}
+
+function redactArtifacts(
+  directory: string,
+  credentials: Readonly<{ username: string; password: string }>,
+): void {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const file = resolve(directory, entry.name);
+    if (entry.isDirectory()) redactArtifacts(file, credentials);
+    else if (/\.(?:json|log|xml|html|ya?ml|txt)$/u.test(entry.name))
+      writeFileSync(
+        file,
+        redactMobileOutput(readFileSync(file, 'utf8'), credentials),
+      );
+  }
 }
 
 export function runMobile(
@@ -118,20 +129,32 @@ export function runMobile(
   if (!appId || !device || !version)
     throw new Error('Missing verified Android configuration.');
   const available = validateMobileWorkspace(root);
-  const flows = available.filter((flow) =>
-    options.flow ? flow.path === options.flow : flow.suite === options.suite,
+  const flows = available.filter(
+    (flow) =>
+      (options.flow
+        ? flow.path === options.flow
+        : flow.suite === options.suite) &&
+      (options.account || !flow.authenticated),
   );
-  if (!flows.length)
+  const needsAccount = flows.some((flow) => flow.authenticated);
+  const credentials =
+    needsAccount &&
+    environment.testAccountUsername &&
+    environment.testAccountPassword
+      ? {
+          username: environment.testAccountUsername,
+          password: environment.testAccountPassword,
+        }
+      : undefined;
+  if (needsAccount && !credentials)
     throw new Error(
-      'No reviewed read-only flows match the requested selection.',
+      'Authenticated Android flows require the dedicated TEST_ACCOUNT_USERNAME and TEST_ACCOUNT_PASSWORD.',
     );
-  if (
-    flows.some(
-      ({ path }) => !MOBILE_SETTINGS.reviewedReadOnlyFlows.includes(path),
-    )
-  )
+  if (!flows.length)
+    throw new Error('No reviewed mobile flows match the requested selection.');
+  if (flows.some(({ path }) => !MOBILE_SETTINGS.reviewedFlows.includes(path)))
     throw new Error(
-      'Flow is not in the inspected read-only allowlist; tags alone cannot authorize execution.',
+      'Flow is not in the inspected mobile allowlist; tags alone cannot authorize execution.',
     );
   if (tool(root, 'maestro', ['--version']) !== MOBILE_SETTINGS.maestroVersion)
     throw new Error(
@@ -181,10 +204,8 @@ export function runMobile(
   ])
     .split(',')[0]
     ?.replace('_', '-');
-  if (deviceLocale?.split('-')[0] !== environment.locale.split('-')[0])
-    throw new Error(
-      'Configure the dedicated Android device to the validated Romanian locale before running.',
-    );
+  // The app can use Romanian independently of the Android system language.
+  // Keep system locale as evidence; flow assertions verify the app's UI copy.
   tool(root, 'adb', [
     '-s',
     device,
@@ -199,6 +220,18 @@ export function runMobile(
   const runId = `${new Date().toISOString().replace(/[:.]/gu, '-')}-${randomUUID()}`;
   const output = `${MOBILE_SETTINGS.reportRoot}/${runId}`;
   mkdirSync(resolve(root, output), { recursive: true });
+  const mobileRoot = resolve(root, MOBILE_SETTINGS.workspace);
+  const sourceHashes = Object.fromEntries(
+    readdirSync(mobileRoot, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:yaml|js)$/u.test(entry.name))
+      .map((entry) => {
+        const file = resolve(entry.parentPath, entry.name);
+        return [
+          file.slice(root.length).replaceAll('\\', '/'),
+          createHash('sha256').update(readFileSync(file)).digest('hex'),
+        ];
+      }),
+  );
   const deviceVersion = tool(root, 'adb', [
     '-s',
     device,
@@ -214,6 +247,7 @@ export function runMobile(
         sourceCommit: tool(root, 'git', ['rev-parse', 'HEAD']),
         workingTreeChanges:
           tool(root, 'git', ['status', '--porcelain']).length > 0,
+        sourceHashes,
         platform: options.platform,
         appId,
         appVersion: version,
@@ -224,115 +258,124 @@ export function runMobile(
         maestroVersion: MOBILE_SETTINGS.maestroVersion,
         flows: flows.map(({ path }) => path),
         result: 'started',
-        cleanup: 'App/device data preserved; no backend setup or writes.',
+        cleanup: needsAccount
+          ? 'Dedicated account login/logout; flow completion performs logout. Inspect artifacts on failure.'
+          : 'App/device data preserved; no backend setup or writes.',
       },
       null,
       2,
     ),
   );
   console.log(`Mobile run reports: ${output}`);
+  let failure: unknown;
   try {
     for (const flow of flows)
       tool(root, 'maestro', ['check-syntax', flow.path]);
-    const originalDisplaySetting = tool(root, 'adb', [
+    tool(root, 'adb', [
       '-s',
       device,
       'shell',
-      'settings',
-      'get',
-      'global',
-      'stay_on_while_plugged_in',
+      'input',
+      'keyevent',
+      'KEYCODE_WAKEUP',
     ]);
-    writeFileSync(
-      resolve(root, output, 'display-setting.json'),
-      JSON.stringify({ original: originalDisplaySetting }),
+    assertAndroidUnlocked(
+      tool(root, 'adb', ['-s', device, 'shell', 'dumpsys', 'window', 'policy']),
     );
-    withWiredStayAwake(
-      originalDisplaySetting,
-      (value) => {
-        tool(root, 'adb', [
-          '-s',
-          device,
-          'shell',
-          'settings',
-          'put',
-          'global',
-          'stay_on_while_plugged_in',
-          value,
-        ]);
-        if (
-          tool(root, 'adb', [
-            '-s',
-            device,
-            'shell',
-            'settings',
-            'get',
-            'global',
-            'stay_on_while_plugged_in',
-          ]) !== value
-        )
-          throw new Error(
-            'The temporary wired display setting could not be verified or restored.',
-          );
-      },
-      () => {
-        tool(root, 'adb', [
-          '-s',
-          device,
-          'shell',
-          'input',
-          'keyevent',
-          'KEYCODE_WAKEUP',
-        ]);
-        assertAndroidUnlocked(
-          tool(root, 'adb', [
-            '-s',
-            device,
-            'shell',
-            'dumpsys',
-            'window',
-            'policy',
-          ]),
-        );
-        return tool(
-          root,
-          'maestro',
-          [
-            '--device',
-            device,
-            '--platform',
-            options.platform,
-            'test',
-            '--config',
-            MOBILE_SETTINGS.config,
-            '--exclude-tags',
-            MOBILE_SETTINGS.excludedTags.join(','),
-            '--format',
-            'junit',
-            '--output',
-            `${output}/junit.xml`,
-            '--test-output-dir',
-            `${output}/artifacts`,
-            '--debug-output',
-            `${output}/debug`,
-            '-e',
-            `APP_ID=${appId}`,
-            ...flows.map(({ path }) => path),
-          ],
-          'inherit',
-          MOBILE_SETTINGS.timeouts.run,
-        );
-      },
+    tool(
+      root,
+      'maestro',
+      [
+        '--device',
+        device,
+        '--platform',
+        options.platform,
+        'test',
+        '--config',
+        MOBILE_SETTINGS.config,
+        '--exclude-tags',
+        MOBILE_SETTINGS.excludedTags.join(','),
+        '--format',
+        'junit',
+        '--output',
+        `${output}/junit.xml`,
+        '--test-output-dir',
+        `${output}/artifacts`,
+        '--debug-output',
+        `${output}/debug`,
+        '-e',
+        `APP_ID=${appId}`,
+        ...flows.map(({ path }) => path),
+      ],
+      'inherit',
+      MOBILE_SETTINGS.timeouts.run,
+      credentials,
     );
     writeFileSync(
       resolve(root, output, 'result.json'),
-      JSON.stringify({ result: 'passed', displaySetting: 'restored' }),
+      JSON.stringify({ result: 'passed', displaySetting: 'unchanged' }),
     );
   } catch (error) {
     writeFileSync(
       resolve(root, output, 'result.json'),
       JSON.stringify({ result: 'failed' }),
     );
-    throw error;
+    failure = error;
+  } finally {
+    if (credentials) {
+      // A failed favorite cleanup must not prevent a separate logout attempt.
+      // This is teardown, not a retry of a failed business scenario.
+      try {
+        tool(
+          root,
+          'maestro',
+          [
+            '--device',
+            device,
+            'test',
+            '--format',
+            'junit',
+            '--output',
+            `${output}/cleanup.xml`,
+            '--test-output-dir',
+            `${output}/cleanup-artifacts`,
+            '--debug-output',
+            `${output}/cleanup-debug`,
+            '-e',
+            `APP_ID=${appId}`,
+            'mobile/subflows/logout.yaml',
+          ],
+          'inherit',
+          180_000,
+          credentials,
+        );
+        writeFileSync(
+          resolve(root, output, 'cleanup.json'),
+          JSON.stringify({
+            result: 'passed',
+            session: 'signed-out gate verified',
+          }),
+        );
+      } catch (error) {
+        writeFileSync(
+          resolve(root, output, 'cleanup.json'),
+          JSON.stringify({
+            result: 'failed',
+            session: 'unknown; inspect private artifacts',
+          }),
+        );
+        writeFileSync(
+          resolve(root, output, 'result.json'),
+          JSON.stringify({
+            result: 'failed',
+            reason: 'Session cleanup failed',
+          }),
+        );
+        failure ??= error;
+      } finally {
+        redactArtifacts(resolve(root, output), credentials);
+      }
+    }
   }
+  if (failure) throw failure;
 }

@@ -1,0 +1,8 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+# The inspected detail toolbar exposes no label/ID for the favorite button.
+# Both the scenario and its cleanup must use the same verified selector.
+- assertTrue:
+    condition: ${false}
+    label: 'Blocked - expose an accessibility label or Semantics identifier for the vacancy favorite button'

@@ -1,0 +1,43 @@
+# Owner: automation
+appId: ${APP_ID}
+name: AND-AUTH-04 - Save a job verify persistence and remove the owned favorite
+tags: [regression, auth, authenticated, android-only]
+onFlowComplete:
+  - runFlow: ../../subflows/cleanup-favorite.yaml
+  - runFlow: ../../subflows/logout.yaml
+---
+- runFlow: ../../subflows/launch-app.yaml
+- evalScript: ${output.cleanupFavorite = false}
+- runFlow: ../../subflows/login.yaml
+- tapOn: Salvate
+# Do not modify a pre-existing favorite or clear someone else's data.
+- assertVisible: Nu există posturi vacante favorite
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- runFlow: ../../subflows/search-qa-jobs.yaml
+- runFlow: ../../subflows/open-vacancy.yaml
+- runFlow: ../../subflows/toggle-favorite.yaml
+- evalScript: ${output.cleanupFavorite = true}
+- tapOn: Salvate
+- extendedWaitUntil:
+    visible:
+      text: ${output.publicVacancyCard}
+    timeout: 20000
+- assertNotVisible: Nu există posturi vacante favorite
+- stopApp
+- runFlow: ../../subflows/launch-app.yaml
+- tapOn: Salvate
+- extendedWaitUntil:
+    visible:
+      text: ${output.publicVacancyCard}
+    timeout: 20000
+# The loaded saved card exposes title/employer plus description as one label.
+- tapOn:
+    text: ${output.publicVacancyCard}
+- assertVisible: Post vacant
+- assertVisible:
+    text: ${output.publicVacancyDetailTitle}
+- assertVisible:
+    text: ${output.publicVacancyEmployer}
+- runFlow: ../../subflows/cleanup-favorite.yaml

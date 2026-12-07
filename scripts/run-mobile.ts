@@ -12,6 +12,7 @@ try {
       platform: { type: 'string' },
       suite: { type: 'string' },
       flow: { type: 'string' },
+      account: { type: 'boolean', default: false },
     },
   });
   if (values.check) {
@@ -22,6 +23,7 @@ try {
   } else {
     runMobile(root, readEnvironment(), {
       platform: values.platform,
+      account: values.account,
       ...(values.suite ? { suite: values.suite } : {}),
       ...(values.flow ? { flow: values.flow } : {}),
     });

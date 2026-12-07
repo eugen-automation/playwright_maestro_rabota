@@ -1,0 +1,15 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+- runFlow: open-menu.yaml
+- assertVisible: Deconectare
+- tapOn: Setări
+- assertVisible: Setări cont
+- copyTextFrom: '(?s)^Autentificare\n.*'
+- assertTrue:
+    condition: ${maestro.copiedText === 'Autentificare\n' + MAESTRO_USERNAME}
+    label: Verify the session belongs to the configured test account
+- tapOn:
+    text: Acasă
+    leftOf: Aplicări
+- assertVisible: Caută job

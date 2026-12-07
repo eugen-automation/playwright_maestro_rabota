@@ -27,6 +27,7 @@ const HeaderSchema = z.object({
     .optional(),
   tags: z.array(z.string()).default([]),
   env: z.record(z.string(), z.string()).optional(),
+  onFlowComplete: z.array(z.unknown()).optional(),
 });
 const ConfigSchema = z.strictObject({
   flows: z.tuple([z.literal('flows/**')]),
@@ -42,6 +43,20 @@ function yamlValues(path: string): unknown[] {
   });
 }
 
+function rejectCoordinateSelectors(value: unknown): void {
+  if (Array.isArray(value)) {
+    value.forEach(rejectCoordinateSelectors);
+  } else if (value && typeof value === 'object') {
+    for (const [key, nested] of Object.entries(value)) {
+      if (key === 'point')
+        throw new Error(
+          'Coordinate locators are forbidden; use a hierarchy-verified text, ID or relational selector.',
+        );
+      rejectCoordinateSelectors(nested);
+    }
+  }
+}
+
 function containedPath(root: string, file: string): string {
   const absolute = realpathSync(file);
   const offset = relative(realpathSync(root), absolute);
@@ -55,9 +70,10 @@ function containedPath(root: string, file: string): string {
 export type MobileFlow = Readonly<{
   path: string;
   suite: 'smoke' | 'regression';
+  authenticated?: true;
 }>;
 
-/** Validate every referenced helper before selecting a read-only suite. */
+/** Validate every helper and completion hook before selecting a mobile suite. */
 export function validateMobileWorkspace(root: string): MobileFlow[] {
   const mobile = resolve(root, MOBILE_SETTINGS.workspace);
   const configValues = yamlValues(resolve(root, MOBILE_SETTINGS.config));
@@ -102,7 +118,8 @@ export function validateMobileWorkspace(root: string): MobileFlow[] {
     const header = HeaderSchema.parse(rawHeader);
     if (
       Object.keys(rawHeader).some(
-        (key) => !['appId', 'name', 'tags', 'env'].includes(key),
+        (key) =>
+          !['appId', 'name', 'tags', 'env', 'onFlowComplete'].includes(key),
       )
     )
       throw new Error(
@@ -110,7 +127,13 @@ export function validateMobileWorkspace(root: string): MobileFlow[] {
       );
     for (const key of Object.keys(header.env ?? {})) {
       if (
-        ['APP_ID', 'API_BASE_URL', 'WEB_BASE_URL'].includes(key) ||
+        [
+          'APP_ID',
+          'API_BASE_URL',
+          'WEB_BASE_URL',
+          'MAESTRO_USERNAME',
+          'MAESTRO_PASSWORD',
+        ].includes(key) ||
         /SECRET|TOKEN|PASSWORD|CREDENTIAL/iu.test(key)
       )
         throw new Error(
@@ -133,11 +156,11 @@ export function validateMobileWorkspace(root: string): MobileFlow[] {
         !header.name ||
         suites.length !== 1 ||
         !tags.includes(feature) ||
-        !tags.includes('read-only') ||
+        tags.includes('read-only') === tags.includes('authenticated') ||
         !tags.includes('android-only')
       )
         throw new Error(
-          'Native tests require name, feature, one suite, read-only and android-only tags.',
+          'Native tests require name, feature, one suite, one capability (read-only or authenticated) and android-only tags.',
         );
     }
     const commands = z.array(z.unknown()).min(1).parse(values[1]);
@@ -178,6 +201,16 @@ export function validateMobileWorkspace(root: string): MobileFlow[] {
         if (Object.keys(mapping).length !== 1)
           throw new Error('Expected one command per YAML item.');
         const value = mapping[command];
+        rejectCoordinateSelectors(value);
+        if (
+          ['assertVisible', 'assertNotVisible'].includes(command) &&
+          value &&
+          typeof value === 'object' &&
+          Object.hasOwn(value, 'timeout')
+        )
+          throw new Error(
+            'Assertion timeouts are unsupported; use the default assertion wait or extendedWaitUntil for a genuine long operation.',
+          );
         if (command === 'pressKey' && value !== 'Home')
           throw new Error(
             'Only the reviewed background/resume Home key is supported.',
@@ -237,9 +270,24 @@ export function validateMobileWorkspace(root: string): MobileFlow[] {
       }
     };
     inspectCommands(commands);
+    if (header.onFlowComplete) inspectCommands(header.onFlowComplete);
+    if (
+      topLevel &&
+      tags.includes('authenticated') &&
+      !header.onFlowComplete?.some(
+        (item) =>
+          ObjectSchema.parse(item).runFlow === '../../subflows/logout.yaml',
+      )
+    )
+      throw new Error(
+        'Authenticated flows must always run logout on completion.',
+      );
     return {
       path: relative(root, absolute).split(sep).join('/'),
       suite: suite === 'regression' ? 'regression' : 'smoke',
+      ...(tags.includes('authenticated')
+        ? { authenticated: true as const }
+        : {}),
     };
   };
   return files.map((file) => inspect(file, new Set(), true));

@@ -1,0 +1,30 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: Aplicări
+    timeout: 20000
+- runFlow: open-menu.yaml
+- runFlow:
+    when:
+      visible: Deconectare
+    commands:
+      - tapOn: Deconectare
+      - assertVisible: 'Sigur dorești să te deconectezi?'
+      - tapOn: Da, deconectează-mă
+      - extendedWaitUntil:
+          notVisible: Da, deconectează-mă
+          timeout: 20000
+- runFlow:
+    when:
+      visible: Principală
+    commands:
+      - tapOn: Principală
+- tapOn: CV-uri
+- extendedWaitUntil:
+    visible: 'Pentru a continua, parcurge procesul de logare. Te rugăm să intri în cont sau să te înregistrezi.'
+    timeout: 20000
+- assertVisible: Intră în cont

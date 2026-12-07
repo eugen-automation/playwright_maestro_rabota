@@ -1,0 +1,36 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      true: ${output.cleanupFavorite === true}
+    commands:
+      - launchApp:
+          clearState: false
+          permissions: {}
+      - extendedWaitUntil:
+          visible: Aplicări
+          timeout: 20000
+      - tapOn: Salvate
+      - extendedWaitUntil:
+          visible:
+            text: ${output.publicVacancyOrEmpty}
+          timeout: 20000
+      - runFlow:
+          when:
+            visible:
+              text: ${output.publicVacancyCard}
+          commands:
+            - tapOn:
+                text: ${output.publicVacancyCard}
+            - assertVisible: Post vacant
+            - assertVisible:
+                text: ${output.publicVacancyDetailTitle}
+            - assertVisible:
+                text: ${output.publicVacancyEmployer}
+            - runFlow: toggle-favorite.yaml
+            - tapOn: Salvate
+      - extendedWaitUntil:
+          visible: Nu există posturi vacante favorite
+          timeout: 20000
+      - evalScript: ${output.cleanupFavorite = false}

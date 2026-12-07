@@ -1,0 +1,18 @@
+# Owner: automation
+appId: ${APP_ID}
+---
+- copyTextFrom:
+    text: '(?s).+\n.+\n.+\nActualizat:.*'
+    below: După dată
+    above:
+      text: Acasă
+      leftOf: Aplicări
+    index: 0
+- runScript: ../scripts/capture-public-vacancy.js
+- tapOn:
+    text: ${output.publicVacancyCard}
+- assertVisible: Post vacant
+- assertVisible:
+    text: ${output.publicVacancyDetailTitle}
+- assertVisible:
+    text: ${output.publicVacancyEmployer}

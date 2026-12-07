@@ -1,3 +1,4 @@
+# Owner: automation
 appId: ${APP_ID}
 name: 'AND-MOB-PUBLIC-FILTER-01 - City selection updates and resets the public search form'
 tags: [regression, search, read-only, android-only]

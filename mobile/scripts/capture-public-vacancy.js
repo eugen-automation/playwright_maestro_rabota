@@ -13,6 +13,8 @@ function literal(value) {
 // Match identity rather than the changing relative-update timestamp.
 output.publicVacancyCard =
   '(?s)(?-i)^' + literal(title) + '\n' + literal(employer) + '\n.*$';
+output.publicVacancyOrEmpty =
+  output.publicVacancyCard + '|^Nu există posturi vacante favorite$';
 output.publicVacancyTitle = '(?-i)^' + literal(title) + '$';
 // Detail accessibility merges the exact title with subsequent metadata lines.
 output.publicVacancyDetailTitle = '(?s)(?-i)^' + literal(title) + '(?:\n.*)?$';
